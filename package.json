@@ -1,0 +1,17 @@
+{
+  "name": "english-word-app-scraper",
+  "version": "1.0.0",
+  "description": "Scrape Longman dictionary and image sources for word entries.",
+  "type": "module",
+  "scripts": {
+    "build:data": "node scripts/build-static-data.mjs",
+    "scrape": "node scripts/scrape-words.mjs",
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "express": "^5.2.1",
+    "p-limit": "^7.3.0"
+  }
+}
