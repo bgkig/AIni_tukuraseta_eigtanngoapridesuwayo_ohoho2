@@ -203,16 +203,38 @@ function renderAdventure() {
               <span class="stage-label" data-stage-label>${escapeHtml(sliderLabel)}</span>
               <span class="stage-index" data-stage-index>ステージ ${sliderValue + 1}/${state.meta.stageCount}</span>
             </div>
-            <input
-              type="range"
-              min="0"
-              max="${state.meta.stageCount - 1}"
-              step="1"
-              value="${sliderValue}"
-              class="stage-slider"
-              data-action="stage-slider"
-              aria-label="高校偏差値ステージ"
-            />
+            <div class="stage-slider-wrap">
+              <button
+                type="button"
+                class="stage-step-btn"
+                data-action="stage-step"
+                data-delta="-1"
+                aria-label="偏差値を一段階下げる"
+                ${sliderValue <= 0 ? "disabled" : ""}
+              >
+                ◀
+              </button>
+              <input
+                type="range"
+                min="0"
+                max="${state.meta.stageCount - 1}"
+                step="1"
+                value="${sliderValue}"
+                class="stage-slider"
+                data-action="stage-slider"
+                aria-label="高校偏差値ステージ"
+              />
+              <button
+                type="button"
+                class="stage-step-btn"
+                data-action="stage-step"
+                data-delta="1"
+                aria-label="偏差値を一段階上げる"
+                ${sliderValue >= state.meta.stageCount - 1 ? "disabled" : ""}
+              >
+                ▶
+              </button>
+            </div>
             <div class="stage-slider-meta">
               <span>先頭</span>
               <span>末尾</span>
@@ -578,6 +600,50 @@ async function loadStage(index) {
   state.stageData = await api(`/api/stages/${bounded}`);
 }
 
+function previewStage(index) {
+  if (!state.meta) {
+    return;
+  }
+
+  const bounded = Math.max(0, Math.min(index, state.meta.stageCount - 1));
+  state.pendingStageIndex = bounded;
+
+  const sliderEl = app.querySelector('input[data-action="stage-slider"]');
+  if (sliderEl instanceof HTMLInputElement) {
+    sliderEl.value = String(bounded);
+  }
+
+  const labelEl = app.querySelector("[data-stage-label]");
+  if (labelEl) {
+    labelEl.textContent = stageLabelFromIndex(bounded);
+  }
+  const indexEl = app.querySelector("[data-stage-index]");
+  if (indexEl) {
+    indexEl.textContent = `ステージ ${bounded + 1}/${state.meta.stageCount}`;
+  }
+}
+
+async function applyStageSelection(index) {
+  if (!state.meta) {
+    return;
+  }
+
+  const bounded = Math.max(0, Math.min(index, state.meta.stageCount - 1));
+  if (bounded === state.stageIndex) {
+    previewStage(bounded);
+    return;
+  }
+
+  state.loading = true;
+  render();
+  await loadStage(bounded);
+  state.loading = false;
+  state.screen = "adventure";
+  state.modalQuestId = null;
+  state.activeTab = "adventure";
+  render();
+}
+
 async function openQuestDetail(questId) {
   state.questDetail = await api(`/api/quests/${questId}`);
   state.screen = "prep";
@@ -707,6 +773,27 @@ async function onClick(event) {
       state.screen = "adventure";
     }
     render();
+    return;
+  }
+
+  if (action === "stage-step") {
+    if (!state.meta) {
+      return;
+    }
+    const delta = Number.parseInt(target.dataset.delta ?? "0", 10);
+    if (!Number.isFinite(delta) || delta === 0) {
+      return;
+    }
+
+    const base = Number.isFinite(state.pendingStageIndex) ? state.pendingStageIndex : state.stageIndex;
+    const next = Math.max(0, Math.min(base + delta, state.meta.stageCount - 1));
+    try {
+      await applyStageSelection(next);
+    } catch (_error) {
+      state.loading = false;
+      state.error = "ステージ読み込みに失敗しました。";
+      render();
+    }
     return;
   }
 
@@ -887,17 +974,7 @@ function onInput(event) {
     if (!Number.isFinite(next)) {
       return;
     }
-    const bounded = Math.max(0, Math.min(next, state.meta.stageCount - 1));
-    state.pendingStageIndex = bounded;
-
-    const labelEl = app.querySelector("[data-stage-label]");
-    if (labelEl) {
-      labelEl.textContent = stageLabelFromIndex(bounded);
-    }
-    const indexEl = app.querySelector("[data-stage-index]");
-    if (indexEl) {
-      indexEl.textContent = `ステージ ${bounded + 1}/${state.meta.stageCount}`;
-    }
+    previewStage(next);
   }
 }
 
@@ -914,20 +991,9 @@ async function onChange(event) {
   if (!Number.isFinite(next)) {
     return;
   }
-  const bounded = Math.max(0, Math.min(next, state.meta.stageCount - 1));
-  if (bounded === state.stageIndex) {
-    return;
-  }
 
   try {
-    state.loading = true;
-    render();
-    await loadStage(bounded);
-    state.loading = false;
-    state.screen = "adventure";
-    state.modalQuestId = null;
-    state.activeTab = "adventure";
-    render();
+    await applyStageSelection(next);
   } catch (_error) {
     state.loading = false;
     state.error = "ステージ読み込みに失敗しました。";
